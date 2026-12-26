@@ -81,7 +81,7 @@ jobs:
         run: |
           $cudaDll = Get-ChildItem upstream/build -Recurse -File -Filter "ggml-cuda.dll" | Select-Object -First 1
           if (-not $cudaDll) { throw "ggml-cuda.dll was not produced" }
-          $ptx = & "$env:CUDA_PATH\bin\cuobjdump.exe" --list-ptx $cudaDll.FullName 2>&1
+          $ptx = & "$env:CUDA_PATH\bin\cuobjdump.exe" --dump-ptx $cudaDll.FullName 2>&1
           $elf = & "$env:CUDA_PATH\bin\cuobjdump.exe" --list-elf $cudaDll.FullName 2>&1
           $ptx | Set-Content architecture-ptx.txt
           $elf | Set-Content architecture-elf.txt
@@ -89,7 +89,7 @@ jobs:
           $ptx
           Write-Host "---- ELF architectures ----"
           $elf
-          if (($ptx -join "`n") -notmatch "compute_61") { throw "No compute_61 PTX found; DP4A path was not embedded" }
+          if (($ptx -join "`n") -notmatch "(?m)^arch = sm_61$") { throw "No SM61 PTX found; DP4A path was not embedded" }
           if (($elf -join "`n") -notmatch "sm_75") { throw "No sm_75 ELF found; native Turing kernels were not embedded" }
 
       - name: Package portable runtime
