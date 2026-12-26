@@ -1,0 +1,126 @@
+name: Build SM75 DP4A CUDA 12
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-sm75.yml"
+      - ".github/scripts/configure-sm75-dp4a.ps1"
+      - "README.md"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - name: Checkout build configuration
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned llama.cpp upstream
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          ref: 9835ebd03ce75497e8c6ab04397d1ef4a5c47ebe
+          path: upstream
+
+      - name: Install CUDA 12.4 toolchain (cloud runner only)
+        uses: ./upstream/.github/actions/windows-setup-cuda
+        with:
+          cuda_version: "12.4"
+          cuda_arch: x64
+
+      - name: Install Ninja
+        shell: pwsh
+        run: choco install ninja -y --no-progress
+
+      - name: Apply SM75 / DP4A split-architecture patch
+        shell: pwsh
+        run: ./.github/scripts/configure-sm75-dp4a.ps1 -SourceRoot ./upstream
+
+      - name: Configure
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64
+          cmake -S upstream -B upstream/build -G Ninja ^
+            -DCMAKE_BUILD_TYPE=Release ^
+            -DCMAKE_CUDA_COMPILER="%CUDA_PATH%/bin/nvcc.exe" ^
+            -DCMAKE_CUDA_ARCHITECTURES=75 ^
+            -DGGML_CUDA=ON ^
+            -DGGML_CUDA_FORCE_MMQ=ON ^
+            -DGGML_CUDA_FORCE_CUBLAS=OFF ^
+            -DGGML_CUDA_FA=ON ^
+            -DGGML_CUDA_NCCL=OFF ^
+            -DGGML_NATIVE=OFF ^
+            -DGGML_BACKEND_DL=OFF ^
+            -DBUILD_SHARED_LIBS=ON ^
+            -DLLAMA_BUILD_SERVER=ON ^
+            -DLLAMA_BUILD_TESTS=ON ^
+            -DLLAMA_OPENSSL=OFF
+
+      - name: Build server and backend test executable
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64
+          cmake --build upstream/build --parallel 3 --target llama-server test-backend-ops
+
+      - name: Inspect generated CUDA architecture code
+        shell: pwsh
+        run: |
+          $cudaDll = Get-ChildItem upstream/build -Recurse -File -Filter "ggml-cuda.dll" | Select-Object -First 1
+          if (-not $cudaDll) { throw "ggml-cuda.dll was not produced" }
+          $ptx = & "$env:CUDA_PATH\bin\cuobjdump.exe" --list-ptx $cudaDll.FullName 2>&1
+          $elf = & "$env:CUDA_PATH\bin\cuobjdump.exe" --list-elf $cudaDll.FullName 2>&1
+          $ptx | Set-Content architecture-ptx.txt
+          $elf | Set-Content architecture-elf.txt
+          Write-Host "---- PTX architectures ----"
+          $ptx
+          Write-Host "---- ELF architectures ----"
+          $elf
+          if (($ptx -join "`n") -notmatch "compute_61") { throw "No compute_61 PTX found; DP4A path was not embedded" }
+          if (($elf -join "`n") -notmatch "sm_75") { throw "No sm_75 ELF found; native Turing kernels were not embedded" }
+
+      - name: Package portable runtime
+        shell: pwsh
+        run: |
+          $out = Join-Path $PWD "dist"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $bin = Join-Path $PWD "upstream/build/bin"
+          Get-ChildItem $bin -Recurse -File | Where-Object {
+            $_.Extension -in @(".exe", ".dll")
+          } | ForEach-Object {
+            Copy-Item $_.FullName $out -Force
+          }
+          $cudaBin = Join-Path $env:CUDA_PATH "bin"
+          $runtimeNames = @("cudart64_12.dll", "cublas64_12.dll", "cublasLt64_12.dll")
+          foreach ($name in $runtimeNames) {
+            $candidate = Join-Path $cudaBin $name
+            if (Test-Path $candidate) { Copy-Item $candidate $out -Force }
+          }
+          Get-ChildItem $cudaBin -File -Filter "nvJitLink_*.dll" | Copy-Item -Destination $out -Force
+          if (-not (Test-Path (Join-Path $out "llama-server.exe"))) {
+            throw "llama-server.exe missing from package"
+          }
+          Copy-Item upstream/LICENSE $out -Force
+          @"
+          Upstream repository: https://github.com/ggml-org/llama.cpp
+          Upstream commit: 9835ebd03ce75497e8c6ab04397d1ef4a5c47ebe
+          Target GPU: NVIDIA Turing SM75 (GTX 16-series)
+          CUDA toolkit: 12.4 (build runner only)
+          MMQ translation units: compute_61 PTX (DP4A/Pascal code path)
+          Other CUDA translation units: sm_75 native code (Turing Flash Attention retained)
+          GGML_CUDA_FORCE_MMQ=ON
+          Note: CI verifies compilation and embedded architectures, not runtime performance on a physical GPU.
+          "@ | Set-Content (Join-Path $out "BUILD-INFO.txt")
+          Compress-Archive -Path (Join-Path $out "*") -DestinationPath "llama-sm75-dp4a-cuda12-win-x64.zip" -Force
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: llama-sm75-dp4a-cuda12-win-x64
+          path: llama-sm75-dp4a-cuda12-win-x64.zip
+          if-no-files-found: error
+          retention-days: 14
