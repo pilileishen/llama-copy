@@ -65,7 +65,7 @@ jobs:
         shell: cmd
         run: |
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64
-          cmake --build upstream/build --parallel 3 --target llama-server test-backend-ops
+          cmake --build upstream/build --parallel 3 --target llama-server
 
       - name: Inspect generated CUDA architecture code
         shell: pwsh
