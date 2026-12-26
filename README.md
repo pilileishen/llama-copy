@@ -4,38 +4,45 @@ Windows x64 CUDA build of llama.cpp tailored for NVIDIA Turing SM75 GPUs without
 
 ## Goal
 
-Produce a portable Windows build for the user's GTX 1660 Ti Laptop (SM75, 6 GB VRAM) with:
+Produce a portable Windows build for the GTX 1660 Ti Laptop (SM75, 6 GB VRAM) with:
 
-- CUDA 12 runtime/toolchain in GitHub Actions only; no local compilation.
-- DP4A/Pascal MMQ path for quantized matrix multiplication.
-- Turing SM75-compatible Flash Attention kernels retained where technically possible.
-- Upstream Qwen4 sparse-attention support.
-- A ZIP artifact containing the executable and required runtime DLLs only.
+- CUDA 12.4 toolchain used only on GitHub Actions runners.
+- DP4A/Pascal MMQ code compiled as compute_61 PTX for execution on SM75.
+- All non-MMQ CUDA translation units compiled as native sm_75 code, retaining Turing-specific Flash Attention compilation.
+- Upstream Qwen4 sparse-attention implementation, without copying third-party patches.
+- A ZIP containing llama-server, required application DLLs, CUDA runtime DLLs, license, and build metadata.
 
-## Non-goals
+## Architecture split
 
-- Do not modify the user's existing CUDA 13 installation or PolyStrata setup.
-- Do not require the user to download source code, compilers, SDKs, or build tools.
-- Do not claim a build is optimized until the produced binary's compiled CUDA architectures and relevant kernel paths have been inspected.
-- Do not replace the user's current working engine.
+The workflow pins upstream llama.cpp commit `9835ebd03ce75497e8c6ab04397d1ef4a5c47ebe`.
 
-## Build strategy
+The build patch changes only the CUDA target's architecture emission:
 
-1. Pin an upstream llama.cpp commit and record it in the build metadata.
-2. Audit the current CUDA translation-unit layout before changing architecture flags.
-3. Compile MMQ/MMVQ with the Pascal virtual architecture needed for DP4A on SM75.
-4. Preserve the SM75 Flash Attention compilation path independently; do not apply a global SM61-only downgrade.
-5. Review the known MMVQ architecture-selection workaround reported for 1660 Ti systems and determine whether it applies to the pinned upstream revision before patching.
-6. Build on GitHub Actions and package a self-contained Windows ZIP.
-7. Inspect build logs, architecture metadata, and binary contents before publishing an artifact.
+- `mmq.cu` and `template-instances/mmq*.cu`: `compute_61` PTX only. This makes the MMQ host/device configuration select the Pascal DP4A implementation; the NVIDIA driver JIT-compiles the PTX for the SM75 GPU.
+- Every other CUDA translation unit: `sm_75` native code. This includes `mmvq.cu`, `fattn.cu`, and the FlashAttention template instances, preserving their Turing paths.
+- `GGML_CUDA_FORCE_MMQ=ON` requests MMQ rather than allowing cuBLAS to take over the matrix multiplication path.
 
-## User hardware
+This is deliberately not a global `61-virtual;75-real` architecture list. A global list would compile the MMQ translation units for SM75 as well, allowing the driver to select their SM75 image instead of the Pascal PTX.
 
-- GPU: NVIDIA GeForce GTX 1660 Ti Laptop, 6 GB, compute capability 7.5 (SM75), no Tensor Cores.
-- CPU: Intel Core i7-9750H.
-- OS: Windows 11 x64.
-- Existing CUDA 13 / PolyStrata installation must remain untouched.
+## Build and validation
+
+GitHub Actions performs the build on Windows Server 2022 using CUDA 12.4. It checks the resulting CUDA backend DLL with `cuobjdump` and requires both:
+
+- `compute_61` PTX (DP4A MMQ translation units)
+- `sm_75` native code (Turing CUDA kernels / Flash Attention)
+
+The runner has no matching physical GPU, so this validates compilation and embedded code targets only. Actual kernel correctness, runtime stability, and speed must still be tested on the GTX 1660 Ti.
+
+## User machine constraints
+
+- No local compilation.
+- No local CUDA Toolkit installation.
+- Do not modify the user's CUDA 13 or PolyStrata environment.
+- Do not replace the current working engine.
+- The user downloads only the final ZIP artifact.
 
 ## Status
 
-Repository initialized. The actual build workflow will be added after the CUDA source audit, so the first published binary does not silently lose the SM75 Flash Attention path or ship an unverified architecture mix.
+- Repository initialized.
+- Upstream source audited and pinned.
+- Split-architecture build workflow added; first cloud build pending.
