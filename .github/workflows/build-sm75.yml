@@ -33,6 +33,15 @@ jobs:
           cuda_version: "12.4"
           cuda_arch: x64
 
+      - name: Install cuobjdump inspection utility
+        shell: pwsh
+        run: |
+          $archive = "cuda_cuobjdump-windows-x86_64-12.4.127-archive.zip"
+          curl.exe -L --fail "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cuobjdump/windows-x86_64/$archive" -o $archive
+          Expand-Archive -Path $archive -DestinationPath .\cuobjdump-package -Force
+          $pkg = Get-ChildItem .\cuobjdump-package -Directory | Select-Object -First 1
+          Copy-Item (Join-Path $pkg.FullName "bin\*") (Join-Path $env:CUDA_PATH "bin") -Recurse -Force
+
       - name: Install Ninja
         shell: pwsh
         run: choco install ninja -y --no-progress
