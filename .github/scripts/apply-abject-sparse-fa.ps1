@@ -20,11 +20,11 @@ $tempPatch = Join-Path $env:RUNNER_TEMP "sparse-fa-no-tensor-cores.patch"
 
 Push-Location $SourceRoot
 try {
-    git apply --check $tempPatch
+    git -c core.autocrlf=false apply --ignore-space-change --check $tempPatch
     if ($LASTEXITCODE -ne 0) {
         throw "Abject sparse Flash Attention patch does not apply cleanly to the pinned upstream source."
     }
-    git apply $tempPatch
+    git -c core.autocrlf=false apply --ignore-space-change $tempPatch
     if ($LASTEXITCODE -ne 0) {
         throw "git apply failed for the Abject sparse Flash Attention patch."
     }
