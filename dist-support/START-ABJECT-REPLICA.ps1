@@ -21,6 +21,7 @@ $env:GGML_CUDA_FA_SPARSE_TILE = "8192"
 Write-Host "Starting Qwen4 IQ2_S with Abject sparse Flash Attention on 127.0.0.1:8080"
 Write-Host "Sparse Vec threshold: 4096 cached cells; Sparse Tile threshold: 8192 cached cells"
 Write-Host "Stop the server with Ctrl+C. Existing port-8080 processes are never terminated by this script."
+$log = Join-Path $public "server.log"
 
 & $exe `
   -m $model `
@@ -44,5 +45,5 @@ Write-Host "Stop the server with Ctrl+C. Existing port-8080 processes are never 
   --metrics `
   --path $public `
   --host 127.0.0.1 `
-  --port 8080
+  --port 8080 *> $log
 exit $LASTEXITCODE
