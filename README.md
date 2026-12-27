@@ -1,48 +1,40 @@
-# llama-copy
+# llama-copy — Abject sparse Flash Attention / SM75 DP4A
 
-Windows x64 CUDA build of llama.cpp tailored for NVIDIA Turing SM75 GPUs without Tensor Cores (GTX 16-series).
+Portable Windows x64 CUDA build targeting the GTX 1660 Ti Laptop (Turing SM75, 6 GB VRAM).
 
-## Goal
+## Included optimizations
 
-Produce a portable Windows build for the GTX 1660 Ti Laptop (SM75, 6 GB VRAM) with:
+- The recovered Abject-Ruin-9448 sparse Flash Attention patch, applied without rewriting its diff.
+- Upstream llama.cpp pinned to commit `7258196`, the exact base specified by the patch.
+- Sparse Vec path (decode): enabled by default from 4096 cached cells.
+- Sparse Tile path (prefill): enabled by default from 8192 cached cells.
+- Sparse paths only activate when the attention mask is sufficiently sparse and the patch's shape/feature conditions are satisfied.
+- MMQ translation units compiled as `compute_61` PTX for the Pascal DP4A code path.
+- Other CUDA translation units compiled as native `sm_75`, retaining Turing Flash Attention kernels.
+- `GGML_CUDA_FORCE_MMQ=ON`.
 
-- CUDA 12.4 toolchain used only on GitHub Actions runners.
-- DP4A/Pascal MMQ code compiled as compute_61 PTX for execution on SM75.
-- All non-MMQ CUDA translation units compiled as native sm_75 code, retaining Turing-specific Flash Attention compilation.
-- Upstream Qwen4 sparse-attention implementation, without copying third-party patches.
-- A ZIP containing llama-server, required application DLLs, CUDA runtime DLLs, license, and build metadata.
+## Build and verification
 
-## Architecture split
+GitHub Actions builds on a Windows cloud runner with CUDA 12.4; no local CUDA Toolkit is required. The workflow compiles both `llama-server` and `test-backend-ops`, checks the CUDA binary for both `compute_61` PTX and native `sm_75` code, then packages the portable runtime.
 
-The workflow pins upstream llama.cpp commit `9835ebd03ce75497e8c6ab04397d1ef4a5c47ebe`.
+The GitHub-hosted runner has no GTX 1660 Ti GPU. Therefore it cannot execute or certify the CUDA kernels. The ZIP includes `VERIFY-SPARSE-FA.ps1`; run it on the target GTX 1660 Ti to execute the `FLASH_ATTN_EXT` backend tests with both sparse paths forced on where eligible. This is runtime verification, not a performance benchmark.
 
-The build patch changes only the CUDA target's architecture emission:
+The patch's original test counts (58/58 sparse cases and 4477/4477 full suite) are claims from the recovered patch notes, not results from this cloud build.
 
-- `mmq.cu` and `template-instances/mmq*.cu`: `compute_61` PTX only. This makes the MMQ host/device configuration select the Pascal DP4A implementation; the NVIDIA driver JIT-compiles the PTX for the SM75 GPU.
-- Every other CUDA translation unit: `sm_75` native code. This includes `mmvq.cu`, `fattn.cu`, and the FlashAttention template instances, preserving their Turing paths.
-- `GGML_CUDA_FORCE_MMQ=ON` requests MMQ rather than allowing cuBLAS to take over the matrix multiplication path.
+## Sparse-path controls
 
-This is deliberately not a global `61-virtual;75-real` architecture list. A global list would compile the MMQ translation units for SM75 as well, allowing the driver to select their SM75 image instead of the Pascal PTX.
+- `GGML_CUDA_FA_SPARSE_VEC`: unset = default threshold 4096; `0` disables; positive integer overrides threshold.
+- `GGML_CUDA_FA_SPARSE_TILE`: unset = default threshold 8192; `0` disables; positive integer overrides threshold.
 
-## Build and validation
-
-GitHub Actions performs the build on Windows Server 2022 using CUDA 12.4. It checks the resulting CUDA backend DLL with `cuobjdump` and requires both:
-
-- `compute_61` PTX (DP4A MMQ translation units)
-- `sm_75` native code (Turing CUDA kernels / Flash Attention)
-
-The runner has no matching physical GPU, so this validates compilation and embedded code targets only. Actual kernel correctness, runtime stability, and speed must still be tested on the GTX 1660 Ti.
+The switches are read once at process startup. The sparse implementation is selective; ordinary dense attention continues to use the normal kernels.
 
 ## User machine constraints
 
 - No local compilation.
 - No local CUDA Toolkit installation.
-- Do not modify the user's CUDA 13 or PolyStrata environment.
-- Do not replace the current working engine.
-- The user downloads only the final ZIP artifact.
+- Does not modify CUDA 13 or PolyStrata.
+- Portable ZIP only; keep the existing working engine intact.
 
-## Status
+## Important limitation
 
-- Repository initialized.
-- Upstream source audited and pinned.
-- Split-architecture build workflow added; first cloud build pending.
+A successful cloud build and architecture inspection prove that the code compiled and the intended architecture images were embedded. They do not prove runtime correctness or speed on the physical GTX 1660 Ti. Those must be measured on the target machine.
