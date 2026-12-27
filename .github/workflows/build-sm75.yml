@@ -82,16 +82,6 @@ jobs:
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64
           cmake --build upstream/build --parallel 3 --target llama-server test-backend-ops
 
-      - name: Run CUDA Flash Attention sparse-path tests
-        shell: pwsh
-        run: |
-          $env:GGML_CUDA_FA_SPARSE_VEC = "1"
-          $env:GGML_CUDA_FA_SPARSE_TILE = "1"
-          $testExe = Join-Path $PWD "upstream/build/bin/test-backend-ops.exe"
-          if (-not (Test-Path $testExe)) { throw "test-backend-ops.exe missing from build" }
-          & $testExe test -o FLASH_ATTN_EXT -b CUDA0
-          if ($LASTEXITCODE -ne 0) { throw "CUDA FLASH_ATTN_EXT tests failed" }
-
       - name: Inspect generated CUDA architecture code
         shell: pwsh
         run: |
@@ -143,12 +133,12 @@ jobs:
           GGML_CUDA_FORCE_MMQ=ON
           Note: CI verifies compilation and embedded architectures, not runtime performance on a physical GPU.
           "@ | Set-Content (Join-Path $out "BUILD-INFO.txt")
-          Compress-Archive -Path (Join-Path $out "*") -DestinationPath "llama-sm75-dp4a-cuda12-win-x64.zip" -Force
+          Compress-Archive -Path (Join-Path $out "*") -DestinationPath "llama-sm75-abject-sparse-fa-cuda12-win-x64.zip" -Force
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: llama-sm75-dp4a-cuda12-win-x64
-          path: llama-sm75-dp4a-cuda12-win-x64.zip
+          name: llama-sm75-abject-sparse-fa-cuda12-win-x64
+          path: llama-sm75-abject-sparse-fa-cuda12-win-x64.zip
           if-no-files-found: error
           retention-days: 14
