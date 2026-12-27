@@ -10,7 +10,6 @@ on:
       - ".github/scripts/apply-abject-sparse-fa.ps1"
       - "patches/sparse-fa-no-tensor-cores.patch"
       - "README.md"
-      - "patches/sparse-fa-no-tensor-cores.patch"
 
 permissions:
   contents: read
