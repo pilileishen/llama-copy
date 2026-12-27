@@ -32,13 +32,13 @@ jobs:
       - name: Install CUDA 12.4 toolchain (cloud runner only)
         uses: ./upstream/.github/actions/windows-setup-cuda
         with:
-          cuda_version: "12.4"
+          cuda_version: "12.8"
           cuda_arch: x64
 
       - name: Install cuobjdump inspection utility
         shell: pwsh
         run: |
-          $archive = "cuda_cuobjdump-windows-x86_64-12.4.127-archive.zip"
+          $archive = "cuda_cuobjdump-windows-x86_64-12.8.90-archive.zip"
           curl.exe -L --fail "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cuobjdump/windows-x86_64/$archive" -o $archive
           Expand-Archive -Path $archive -DestinationPath .\cuobjdump-package -Force
           $pkg = Get-ChildItem .\cuobjdump-package -Directory | Select-Object -First 1
@@ -128,7 +128,7 @@ jobs:
           GGML_CUDA_FA_SPARSE_VEC default threshold: 4096 cached cells
           GGML_CUDA_FA_SPARSE_TILE default threshold: 8192 cached cells
           Target GPU: NVIDIA Turing SM75 (GTX 16-series)
-          CUDA toolkit: 12.4 (build runner only)
+          CUDA toolkit: 12.8 (build runner only)
           MMQ translation units: compute_61 PTX (DP4A/Pascal code path)
           Other CUDA translation units: sm_75 native code (Turing Flash Attention retained)
           GGML_CUDA_FORCE_MMQ=ON
