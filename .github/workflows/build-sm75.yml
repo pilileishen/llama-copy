@@ -6,7 +6,6 @@ on:
     branches: [main, abject-sparse-fa-replica]
     paths:
       - ".github/workflows/build-sm75.yml"
-      - ".github/scripts/configure-sm75-dp4a.ps1"
       - ".github/scripts/apply-abject-sparse-fa.ps1"
       - ".github/scripts/install-cuda-12.8.ps1"
       - "patches/sparse-fa-no-tensor-cores.patch"
@@ -52,10 +51,6 @@ jobs:
         shell: pwsh
         run: ./.github/scripts/apply-abject-sparse-fa.ps1 -SourceRoot ./upstream
 
-      - name: Apply SM75 / DP4A split-architecture patch
-        shell: pwsh
-        run: ./.github/scripts/configure-sm75-dp4a.ps1 -SourceRoot ./upstream
-
       - name: Configure
         shell: cmd
         run: |
@@ -95,7 +90,7 @@ jobs:
           $ptx
           Write-Host "---- ELF architectures ----"
           $elf
-          if (($ptx -join "`n") -notmatch "(?m)^arch = sm_61$") { throw "No SM61 PTX found; DP4A path was not embedded" }
+          if (($ptx -join "`n") -notmatch "(?m)^arch = sm_75$") { throw "No SM75 PTX found; unified SM75 compilation was not embedded" }
           if (($elf -join "`n") -notmatch "sm_75") { throw "No sm_75 ELF found; native Turing kernels were not embedded" }
 
       - name: Package portable runtime
@@ -129,12 +124,12 @@ jobs:
           Upstream repository: https://github.com/ggml-org/llama.cpp
           Upstream commit: 7258196
           Abject sparse Flash Attention patch: applied exactly from recovered diff
-          GGML_CUDA_FA_SPARSE_VEC default threshold: 4096 cached cells
-          GGML_CUDA_FA_SPARSE_TILE default threshold: 8192 cached cells
+          Sparse Vec threshold: 4096 cached cells
+          Sparse Tile threshold: 8192 cached cells
           Target GPU: NVIDIA Turing SM75 (GTX 16-series)
           CUDA toolkit: 12.8 (build runner only)
-          MMQ translation units: compute_61 PTX (DP4A/Pascal code path)
-          Other CUDA translation units: sm_75 native code (Turing Flash Attention retained)
+          All CUDA translation units: compute_75 PTX + native sm_75 code
+          DP4A: enabled by SM75 architecture support (SM61 minimum)
           GGML_CUDA_FORCE_MMQ=ON
           Note: CI verifies compilation and embedded architectures, not runtime performance on a physical GPU.
           "@ | Set-Content (Join-Path $out "BUILD-INFO.txt")
