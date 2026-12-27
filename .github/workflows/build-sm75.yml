@@ -120,6 +120,7 @@ jobs:
             throw "llama-server.exe missing from package"
           }
           Copy-Item upstream/LICENSE $out -Force
+          Copy-Item dist-support/VERIFY-SPARSE-FA.ps1 $out -Force
           @"
           Upstream repository: https://github.com/ggml-org/llama.cpp
           Upstream commit: 7258196
