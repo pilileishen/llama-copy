@@ -2525,38 +2525,11 @@ async function refreshRouterModels() {
   }
 }
 
-/* Real slot action (replaces the Phase 4 stub). */
+/* Slot save/restore/erase intentionally disabled.
+ * This host's /slots endpoint is unstable; the monitor must remain read-only.
+ */
 async function slotAction(id, action) {
-  const confirmKey = "slots.confirm." + action;
-  const message = t(confirmKey, { id });
-  const fileNode = el("div", null, [
-    el("div", null, message),
-    action !== "erase" ? el("div", { style: "margin-top: 8px;" }, [
-      "filename: ",
-      el("input", { id: "slot-fname", value: "slot_" + id + ".bin",
-                    style: "min-width: 200px;" }),
-    ]) : null,
-  ].filter(Boolean));
-  showModal({
-    title: t("common.confirm"),
-    bodyNode: fileNode,
-    onOk: async () => {
-      const body = action === "erase" ? null : JSON.stringify({
-        filename: ($("#slot-fname") && $("#slot-fname").value) || ("slot_" + id + ".bin"),
-      });
-      try {
-        await fetchJSON("/slots/" + id + "?action=" + action, {
-          method: "POST",
-          withModel: false,
-          headers: action === "erase" ? {} : { "Content-Type": "application/json" },
-          body,
-          timeout: 30_000,
-        });
-      } catch (e) {
-        showBanner("slot-" + action, "slot " + id + " " + action + ": " + e.message);
-      }
-    },
-  });
+  showBanner("slot-action-disabled", "Slot controls are disabled to avoid calling the /slots endpoint.");
 }
 
 /* ──────────────────────────────────────────────────────────────────────
@@ -3487,16 +3460,8 @@ function startCorePollers() {
     }
   });
 
-  startPoller("slots", state.params.poll, async () => {
-    try {
-      const data = await fetchJSON("/slots", { withModel: true, timeout: 6000 });
-      const arr = Array.isArray(data) ? data : (data && Array.isArray(data.slots) ? data.slots : []);
-      renderSlots(arr);
-    } catch (e) {
-      if (e.status === 404 || e.status === 501) renderSlotsDisabled();
-      else throw e;
-    }
-  });
+  // /slots polling intentionally disabled: this endpoint terminated the model server on the target host.
+  renderSlotsDisabled();
 }
 
 /* ──────────────────────────────────────────────────────────────────────
