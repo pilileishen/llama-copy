@@ -8,6 +8,7 @@ on:
       - ".github/workflows/build-sm75.yml"
       - ".github/scripts/configure-sm75-dp4a.ps1"
       - ".github/scripts/apply-abject-sparse-fa.ps1"
+      - ".github/scripts/install-cuda-12.8.ps1"
       - "patches/sparse-fa-no-tensor-cores.patch"
       - "README.md"
 
@@ -29,11 +30,9 @@ jobs:
           ref: 7258196bf3df9cd7d78e8a00111f5412cf8c55da
           path: upstream
 
-      - name: Install CUDA 12.4 toolchain (cloud runner only)
-        uses: ./upstream/.github/actions/windows-setup-cuda
-        with:
-          cuda_version: "12.8"
-          cuda_arch: x64
+      - name: Install CUDA 12.8 toolchain (cloud runner only)
+        shell: pwsh
+        run: ./.github/scripts/install-cuda-12.8.ps1
 
       - name: Install cuobjdump inspection utility
         shell: pwsh
