@@ -14,6 +14,7 @@ if (-not $match.Success) {
 
 # The first five lines are the author's patch notes; git apply receives only the diff.
 $diffText = $patchText.Substring($match.Index)
+if (-not $diffText.EndsWith("`n")) { $diffText += "`n" }
 $tempPatch = Join-Path $env:RUNNER_TEMP "sparse-fa-no-tensor-cores.patch"
 [System.IO.File]::WriteAllText($tempPatch, $diffText, [System.Text.UTF8Encoding]::new($false))
 
